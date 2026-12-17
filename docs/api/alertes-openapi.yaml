@@ -1,0 +1,150 @@
+openapi: 3.0.3
+info:
+  title: DarCommerce API — contrat des alertes
+  version: 0.1.0
+  description: |
+    Contrat design-first proposé pour consulter les alertes de dérive des délais.
+    Cette route n'est pas encore implémentée dans l'API.
+servers:
+  - url: http://127.0.0.1:8000
+    description: Serveur local prévu
+tags:
+  - name: Alertes
+    description: Consultation des alertes sur les délais de livraison
+paths:
+  /alertes/delais:
+    get:
+      operationId: getAlertesDelais
+      summary: Lister les alertes de dérive des délais
+      description: |
+        Retourne les alertes détectées selon les règles de la spécification :
+        le délai moyen mensuel doit dépasser d'au moins 30 % la moyenne des
+        trois mois précédents, avec au moins 100 commandes dans l'échantillon.
+        Une alerte identique (région, mois et transporteur) n'est émise qu'une
+        fois par période de 24 heures et doit devenir visible dans les
+        120 minutes suivant la disponibilité des données.
+
+        Interprétation retenue pour ce contrat : le calcul et l'échantillon
+        sont regroupés par région et transporteur ; la moyenne de référence
+        porte sur les trois mois précédents pour le même groupe. Cette
+        interprétation devra être confirmée avec les règles métier avant
+        l'implémentation.
+      tags:
+        - Alertes
+      responses:
+        "200":
+          description: Liste des alertes ; tableau vide si aucune alerte n'est disponible.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AlerteDelai"
+              examples:
+                alerteAuSeuil:
+                  summary: Dérive exactement égale au seuil de 30 %
+                  value:
+                    - id: "Marrakech-Safi-2025-12-TransExpress"
+                      region: Marrakech-Safi
+                      mois: "2025-12"
+                      transporteur: TransExpress
+                      delai_moyen_j: 5.2
+                      delai_reference_j: 4.0
+                      variation_pct: 30.0
+                      nb_commandes: 100
+                      severite: importante
+                      date_emission: "2026-12-17T10:00:00Z"
+                aucuneAlerte:
+                  summary: Aucune alerte à retourner
+                  value: []
+        "500":
+          description: Erreur interne lors de la lecture des alertes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erreur"
+              example:
+                detail: Erreur interne
+components:
+  schemas:
+    AlerteDelai:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - region
+        - mois
+        - transporteur
+        - delai_moyen_j
+        - delai_reference_j
+        - variation_pct
+        - nb_commandes
+        - severite
+        - date_emission
+      properties:
+        id:
+          type: string
+          minLength: 1
+          description: Identifiant métier stable de l'alerte.
+          example: "Marrakech-Safi-2025-12-TransExpress"
+        region:
+          type: string
+          minLength: 1
+          description: Région concernée.
+          example: Marrakech-Safi
+        mois:
+          type: string
+          pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          description: Mois de l'échantillon au format AAAA-MM.
+          example: "2025-12"
+        transporteur:
+          type: string
+          minLength: 1
+          description: Transporteur concerné par l'alerte.
+          example: TransExpress
+        delai_moyen_j:
+          type: number
+          format: double
+          minimum: 0
+          description: Délai moyen observé pour le mois, en jours.
+          example: 5.2
+        delai_reference_j:
+          type: number
+          format: double
+          exclusiveMinimum: true
+          minimum: 0
+          description: Délai moyen de référence des trois mois précédents, en jours.
+          example: 4.0
+        variation_pct:
+          type: number
+          format: double
+          minimum: 30
+          description: |
+            Hausse en pourcentage par rapport au délai de référence :
+            (délai moyen observé - délai de référence) / délai de référence * 100.
+          example: 30.0
+        nb_commandes:
+          type: integer
+          minimum: 100
+          description: Nombre de commandes de l'échantillon mensuel.
+          example: 100
+        severite:
+          type: string
+          enum:
+            - importante
+          description: Niveau de sévérité défini par les critères d'acceptation.
+          example: importante
+        date_emission:
+          type: string
+          format: date-time
+          description: Date et heure d'émission de l'alerte au format RFC 3339.
+          example: "2026-12-17T10:00:00Z"
+    Erreur:
+      type: object
+      required:
+        - detail
+      properties:
+        detail:
+          type: string
+          description: Description de l'erreur.
+          example: Erreur interne
